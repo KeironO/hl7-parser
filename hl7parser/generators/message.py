@@ -22,6 +22,7 @@ def generate_message(
     need_any = False
     seen_field_names: dict[str, int] = {}
     type_aliases: dict[str, str] = {}
+    members: list[tuple[str, str, int, int | None]] = []
 
     db = load_db(version)
 
@@ -52,6 +53,7 @@ def generate_message(
             fname = f"{fname}_{seen_field_names[fname]}"
         else:
             seen_field_names[fname] = 1
+        members.append((fname, py_type, member.min_occurs, member.max_occurs))
 
         if not member.is_group:
             db_info = db.segments.get(member.xml_name)
@@ -98,12 +100,13 @@ def generate_message(
             out.append("from pydantic import ConfigDict, Field")
         else:
             out.append("from pydantic import ConfigDict")
-        out.append("from hl7types.hl7 import HL7Model")
+        out.append("from hl7types.hl7 import HL7Message, Member")
     else:
         if need_field:
-            out.append("from pydantic import BaseModel, ConfigDict, Field")
+            out.append("from pydantic import ConfigDict, Field")
         else:
-            out.append("from pydantic import BaseModel, ConfigDict")
+            out.append("from pydantic import ConfigDict")
+        out.append("from .._contract import HL7Message, Member")
     if segment_imports:
         out.append("")
         out.extend(sorted(segment_imports))
@@ -116,8 +119,7 @@ def generate_message(
             out.append(f"{alias} = {orig}")
     out.append("")
     out.append("")
-    base = "HL7Model" if for_hl7types else "BaseModel"
-    out.append(f"class {msg.name}({base}):")
+    out.append(f"class {msg.name}(HL7Message):")
     db_msg = load_db(version).messages.get(msg.name)
     if db_msg and db_msg.description:
         sec = f" (S{db_msg.section})" if db_msg.section else ""
@@ -125,6 +127,14 @@ def generate_message(
     else:
         headline = f"HL7 v2 {msg.name} message."
     out.extend(docstring(headline, "Attributes", doc_entries))
+    out.append("")
+    out.append(f"{FIELD_INDENT}structure_id = {msg.name!r}")
+    out.append(f"{FIELD_INDENT}version = {version!r}")
+    out.append(f"{FIELD_INDENT}declared_members = (")
+    for order, (fname, py_type, minimum, maximum) in enumerate(members, 1):
+        reference = type_aliases.get(py_type, "None")
+        out.append(f"{FIELD_INDENT}    Member({fname!r}, {reference}, {order}, {minimum}, {maximum!r}),")
+    out.append(f"{FIELD_INDENT})")
     out.append("")
     if lines:
         out.extend(lines)

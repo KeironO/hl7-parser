@@ -17,6 +17,8 @@ def generate_group(
     need_any = False
     # Map from original type name to alias used in annotations to deal with Python 3.14 fuckery
     type_aliases: dict[str, str] = {}  # orig to alias
+    seen_field_names: dict[str, int] = {}
+    members: list[tuple[str, str, int, int | None]] = []
 
     db = load_db(version)
 
@@ -41,6 +43,10 @@ def generate_group(
         ann, default = cardinality(member.min_occurs, member.max_occurs, py_type)
         if "List[" in ann:
             need_list = True
+        seen_field_names[fname] = seen_field_names.get(fname, 0) + 1
+        if seen_field_names[fname] > 1:
+            fname = f"{fname}_{seen_field_names[fname]}"
+        members.append((fname, py_type, member.min_occurs, member.max_occurs))
 
         if not member.is_group:
             db_info = db.segments.get(member.xml_name)
@@ -90,12 +96,13 @@ def generate_group(
             out.append("from pydantic import ConfigDict, Field")
         else:
             out.append("from pydantic import ConfigDict")
-        out.append("from hl7types.hl7 import HL7Model")
+        out.append("from hl7types.hl7 import HL7Group, Member")
     else:
         if need_field:
-            out.append("from pydantic import BaseModel, ConfigDict, Field")
+            out.append("from pydantic import ConfigDict, Field")
         else:
-            out.append("from pydantic import BaseModel, ConfigDict")
+            out.append("from pydantic import ConfigDict")
+        out.append("from .._contract import HL7Group, Member")
     if segment_imports:
         out.append("")
         out.extend(sorted(segment_imports))
@@ -108,9 +115,16 @@ def generate_group(
             out.append(f"{alias} = {orig}")
     out.append("")
     out.append("")
-    base = "HL7Model" if for_hl7types else "BaseModel"
-    out.append(f"class {class_name}({base}):")
+    out.append(f"class {class_name}(HL7Group):")
     out.extend(docstring(f"HL7 v2 {grp.name} group.", "Attributes", doc_entries))
+    out.append("")
+    out.append(f"{FIELD_INDENT}group_name = {grp.name!r}")
+    out.append(f"{FIELD_INDENT}version = {version!r}")
+    out.append(f"{FIELD_INDENT}declared_members = (")
+    for order, (fname, py_type, minimum, maximum) in enumerate(members, 1):
+        reference = type_aliases.get(py_type, "None")
+        out.append(f"{FIELD_INDENT}    Member({fname!r}, {reference}, {order}, {minimum}, {maximum!r}),")
+    out.append(f"{FIELD_INDENT})")
     out.append("")
     if lines:
         out.extend(lines)

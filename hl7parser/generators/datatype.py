@@ -78,6 +78,9 @@ def generate_datatype(
                 title=comp.long_name,
                 max_length=comp.max_length if comp.is_primitive else None,
                 min_occurs=comp.min_occurs,
+                position=int(comp.xml_name.rsplit(".", 1)[-1]),
+                datatype=comp.base_type,
+                max_occurs=comp.max_occurs,
             )
         )
 
@@ -112,11 +115,11 @@ def generate_datatype(
     pydantic_parts.append("ConfigDict")
     if for_hl7types:
         out.append(f"from pydantic import {', '.join(sorted(pydantic_parts))}")
-        out.append("from hl7types.hl7 import HL7Model")
         out.extend(fallback_validator_imports(validator_fields))
+        out.append("from hl7types.hl7 import HL7Composite")
     else:
-        pydantic_parts_with_base = ["BaseModel"] + pydantic_parts
-        out.append(f"from pydantic import {', '.join(sorted(pydantic_parts_with_base))}")
+        out.append(f"from pydantic import {', '.join(sorted(pydantic_parts))}")
+        out.append("from .._contract import HL7Composite")
     if unique_imports:
         out.append("")
         out.extend(unique_imports)
@@ -125,8 +128,7 @@ def generate_datatype(
         out.extend(make_regex_constants(validator_fields))
         out.append("")
     out.append("")
-    base = "HL7Model" if for_hl7types else "BaseModel"
-    out.append(f"class {dt.name}({base}):")
+    out.append(f"class {dt.name}(HL7Composite):")
     db_dt = load_db(version).datatypes.get(dt.name)
     if db_dt and db_dt.description:
         sec = f" (S{db_dt.section})" if db_dt.section else ""
@@ -134,6 +136,9 @@ def generate_datatype(
     else:
         headline = f"HL7 v2 {dt.name} data type."
     out.extend(numpy_docstring(headline, doc_entries))
+    out.append("")
+    out.append(f"{FIELD_INDENT}datatype_id = {dt.name!r}")
+    out.append(f"{FIELD_INDENT}version = {version!r}")
     out.append("")
     if fields:
         for i, field_lines in enumerate(fields):

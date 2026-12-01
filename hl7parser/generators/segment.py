@@ -133,6 +133,9 @@ def generate_segment(
                 title=field.long_name,
                 description=" | ".join(meta_parts),
                 min_occurs=field.min_occurs,
+                position=int(field.xml_name.rsplit(".", 1)[-1]),
+                datatype=field.field_type,
+                max_occurs=field.max_occurs,
             )
         )
 
@@ -167,11 +170,11 @@ def generate_segment(
     pydantic_parts.append("ConfigDict")
     if for_hl7types:
         out.append(f"from pydantic import {', '.join(sorted(pydantic_parts))}")
-        out.append("from hl7types.hl7 import HL7Model")
         out.extend(fallback_validator_imports(validator_fields))
+        out.append("from hl7types.hl7 import HL7Segment")
     else:
-        pydantic_parts_with_base = ["BaseModel"] + pydantic_parts
-        out.append(f"from pydantic import {', '.join(sorted(pydantic_parts_with_base))}")
+        out.append(f"from pydantic import {', '.join(sorted(pydantic_parts))}")
+        out.append("from .._contract import HL7Segment")
     if unique_imports:
         out.append("")
         out.extend(unique_imports)
@@ -180,14 +183,16 @@ def generate_segment(
         out.extend(make_regex_constants(validator_fields))
         out.append("")
     out.append("")
-    base = "HL7Model" if for_hl7types else "BaseModel"
-    out.append(f"class {seg.name}({base}):")
+    out.append(f"class {seg.name}(HL7Segment):")
     if db_seg and db_seg.description:
         sec = f" (S{db_seg.section})" if db_seg.section else ""
         headline = f"{db_seg.description}{sec}."
     else:
         headline = f"HL7 v2 {seg.name} segment."
     out.extend(numpy_docstring(headline, doc_entries))
+    out.append("")
+    out.append(f"{FIELD_INDENT}segment_id = {seg.name!r}")
+    out.append(f"{FIELD_INDENT}version = {version!r}")
     out.append("")
     if fields:
         for i, field_lines in enumerate(fields):

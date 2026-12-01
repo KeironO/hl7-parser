@@ -15,6 +15,7 @@ from hl7parser.generators import (
     generate_version_init,
     generate_version_init_stub,
 )
+from hl7parser.generators.contract import generate_contract
 from hl7parser.helpers.name import cardinality, group_class_name, group_field_name
 from hl7parser.helpers.string import docstring as make_docstring
 from hl7parser.ir import MessageDef, VersionIR
@@ -89,6 +90,11 @@ def write_version(ir: VersionIR, output_dir: Path, *, for_hl7types: bool = False
     mod_name = _normalise_version(ir.version)
     version_dir = output_dir / mod_name
     version_dir.mkdir(parents=True, exist_ok=True)
+    contract_path = version_dir / "_contract.py"
+    if for_hl7types:
+        contract_path.unlink(missing_ok=True)
+    else:
+        contract_path.write_text(generate_contract())
 
     all_dt_names = {dt.name for dt in ir.datatypes}
     dt_map = {dt.name: dt for dt in ir.datatypes}

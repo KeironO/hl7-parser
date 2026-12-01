@@ -7,6 +7,7 @@ from typing import Any
 import pydantic
 import pytest
 
+from hl7parser.generators.contract import generate_contract
 from hl7parser.generators.datatype import generate_datatype
 from hl7parser.generators.group import generate_group
 from hl7parser.generators.message import generate_message
@@ -24,9 +25,18 @@ from hl7parser.ir import (
 
 def _exec_source(source: str, name: str = "generated") -> dict[str, Any]:
     """Execute *source* in a real module so Pydantic can resolve annotations."""
-    module = types.ModuleType(name)
+    package = types.ModuleType("generated_contract_tests")
+    package.__path__ = []
+    sys.modules[package.__name__] = package
+    category = types.ModuleType("generated_contract_tests.datatypes")
+    category.__path__ = []
+    sys.modules[category.__name__] = category
+    contract = types.ModuleType("generated_contract_tests._contract")
+    sys.modules[contract.__name__] = contract
+    exec(generate_contract(), contract.__dict__)
+    module = types.ModuleType(f"generated_contract_tests.datatypes.{name}")
     module.pydantic = pydantic
-    sys.modules[name] = module
+    sys.modules[module.__name__] = module
     compiled = compile(source, f"{name}.py", "exec")
     exec(compiled, module.__dict__)
     return module.__dict__
@@ -178,7 +188,7 @@ class TestGenerateGroup:
         source = generate_group(grp, {"TEST"}, version="2.5.1")
 
         assert "model_config = ConfigDict(populate_by_name=True)" in source
-        assert "from pydantic import BaseModel, ConfigDict, Field" in source
+        assert "from .._contract import HL7Group, Member" in source
         assert "_TEST = TEST" in source
         compile(source, "group.py", "exec")
 
@@ -193,7 +203,7 @@ class TestGenerateMessage:
         source = generate_message(msg, {"TEST"}, set(), version="2.5.1")
 
         assert "model_config = ConfigDict(populate_by_name=True)" in source
-        assert "from pydantic import BaseModel, ConfigDict, Field" in source
+        assert "from .._contract import HL7Message, Member" in source
         assert "_TEST = TEST" in source
         compile(source, "message.py", "exec")
 
